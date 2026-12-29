@@ -1,42 +1,39 @@
-import matplotlib.pyplot as plt
+from pathlib import Path
+
+import matplotlib
 import numpy as np
-import re
-from matplotlib import font_manager
+
+matplotlib.use('Agg')  # Match the headless Figure 12 renderer in the RCR package.
+import matplotlib.pyplot as plt
 
 # 设置全局字体为Times New Roman
 plt.rcParams['font.family'] = 'serif'
 plt.rcParams['font.serif'] = ['Times New Roman']
 plt.rcParams['mathtext.fontset'] = 'stix'  # 数学公式字体也设为Times New Roman
 
-# 从文件读取数据
-file_path = "/Users/cuichenhui/Documents/local-repositories/llm-empirical-study-workspace/llm-empirical-study/src/figdrawer/droidbot.txt"
-with open(file_path, 'r') as f:
-    data = f.read()
 
-# 解析表格数据
-lines = data.strip().split('\n')[3:]  # 跳过标题行
-all_data = []
+def load_app_counts(path):
+    """Read the 30 numbered rows of Table D.1, excluding headers and the Average row."""
+    app_ids = set()
+    counts = []
+    for line in path.read_text(encoding='utf-8').splitlines():
+        fields = [value.strip() for value in line.strip().strip('|').split('|')]
+        if not fields[0].isdigit():
+            continue
+        if len(fields) != 10 or int(fields[0]) != len(counts) + 1:
+            raise ValueError(f'Expected app row {len(counts) + 1} with eight counts in {path}')
+        app_id = fields[1]
+        if not app_id or app_id in app_ids:
+            raise ValueError(f'Missing or duplicate app ID on row {fields[0]} in {path}')
+        app_ids.add(app_id)
+        counts.append([int(value) for value in fields[2:]])
 
-for line in lines:
-    # 使用正则表达式匹配数据行
-    if re.match(r'^\|\s*\d+', line):
-        # 分割并清理数据
-        parts = [p.strip() for p in line.split('|')[1:-1]]
-        if len(parts) >= 9:
-            # 只提取数值数据（跳过文本列）
-            nums = []
-            for p in parts[2:]:
-                try:
-                    nums.append(int(p))
-                except ValueError:
-                    try:
-                        nums.append(float(p))
-                    except:
-                        nums.append(0)
-            all_data.append(nums)
+    if len(counts) != 30:
+        raise ValueError(f'Expected 30 apps in {path}, found {len(counts)}')
+    return np.array(counts)
 
-# 转换为numpy数组
-data_matrix = np.array(all_data[:-1])  # 跳过最后一行平均值
+
+data_matrix = load_app_counts(Path(__file__).with_suffix('.txt'))
 
 # 提取各组数据
 droidbot_dfs_page = data_matrix[:, 0]
@@ -260,6 +257,7 @@ fig.legend(handles=legend_elements, loc='lower center',
 plt.tight_layout()
 plt.subplots_adjust(bottom=0.15)  # 增加底部空间
 
-# 保存为PNG
-plt.savefig('result_4.1_droidbot_improvement_comparison.pdf', dpi=300, bbox_inches='tight')
-print("图像已保存为 'combined_coverage_comparison.png'")
+output_path = Path('result_4.1_droidbot_improvement_comparison.pdf')
+fig.savefig(output_path, dpi=300, bbox_inches='tight')
+plt.close(fig)
+print(f'Saved {output_path}')
